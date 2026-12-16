@@ -156,6 +156,36 @@ pub fn set_show_in_combat_nameplates_near_player(value: bool) {
     SHOW_IN_COMBAT_NAMEPLATES_NEAR_PLAYER.store(value, Ordering::Relaxed);
 }
 
+/// Hide the selected target's plate (after the delay, in a crowd), off by default.
+static DEPRIORITIZE_TARGET_NAMEPLATE: AtomicBool = AtomicBool::new(false);
+/// How long the selected target's plate fades before it hides, in milliseconds.
+static DEPRIORITIZE_DELAY_MS: AtomicU32 = AtomicU32::new(3000);
+
+/// See [`DEPRIORITIZE_TARGET_NAMEPLATE`].
+pub fn deprioritize_target_nameplate() -> bool {
+    DEPRIORITIZE_TARGET_NAMEPLATE.load(Ordering::Relaxed)
+}
+
+/// See [`DEPRIORITIZE_TARGET_NAMEPLATE`].
+pub fn set_deprioritize_target_nameplate(value: bool) {
+    DEPRIORITIZE_TARGET_NAMEPLATE.store(value, Ordering::Relaxed);
+}
+
+/// See [`DEPRIORITIZE_DELAY_MS`].
+pub fn deprioritize_delay_ms() -> u32 {
+    DEPRIORITIZE_DELAY_MS.load(Ordering::Relaxed)
+}
+
+/// Set the fade delay from seconds, clamped to 0..60 and kept in whole seconds.
+///
+/// A fractional request truncates (2.9 stores 2). A non-finite one is ignored.
+pub fn set_deprioritize_delay_seconds(seconds: f64) {
+    if seconds.is_finite() {
+        let whole = seconds.clamp(0.0, 60.0) as u32;
+        DEPRIORITIZE_DELAY_MS.store(whole * 1000, Ordering::Relaxed);
+    }
+}
+
 /// The targeting cone divisor (2.0 matches the camera frustum), f32 bits.
 static TARGETING_RANGE_CONE: AtomicU32 = AtomicU32::new(f32::to_bits(2.2));
 /// The far targeting range in yards, f32 bits.

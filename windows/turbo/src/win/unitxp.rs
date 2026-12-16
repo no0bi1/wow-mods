@@ -144,6 +144,18 @@ fn dispatch(lua: &super::lua::LuaState) -> Option<i32> {
             settings::show_in_combat_nameplates_near_player,
             settings::set_show_in_combat_nameplates_near_player,
         )),
+        b"deprioritizeTargetNameplate" => Some(toggle(
+            lua,
+            settings::deprioritize_target_nameplate,
+            settings::set_deprioritize_target_nameplate,
+        )),
+        b"deprioritizeTargetNameplateDelay" => {
+            if let Some(seconds) = lua.number_arg(2) {
+                settings::set_deprioritize_delay_seconds(seconds);
+            }
+            lua.push_number(f64::from(settings::deprioritize_delay_ms() / 1000));
+            Some(1)
+        }
         b"cameraHeight" => Some(camera_offset(lua, settings::camera_vertical, |v| {
             settings::set_camera_vertical(v, 0.0);
         })),

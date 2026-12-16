@@ -5033,6 +5033,31 @@ ret  = "i32"
 args = ["*mut u8"]
 preserve = []
 
+# The per-frame nameplate frame update (vtable slot 14 of the plate frame
+# class), `this` a plate frame and one stack float. The stock update resets
+# the plate alpha whenever it differs, so the wrapper runs it first and then
+# overrides the alpha of the fading target plate. No diff table is possible
+# (the effect is a live frame's alpha); verification is in-game observation.
+[functions.Nameplate__Update__7cb950]
+rva  = 0x3cb950
+sig  = "55 8B EC 51 56 8B F1 57 8B BE 14 05 00 00"
+abi  = "thiscall"
+ret  = "void"
+args = ["*mut u8", "f32"]
+preserve = []
+
+# Target selection, the GUID as two stack words. The wrapper runs the nameplate
+# cull against the incoming target before the stock entry stores it, so plates
+# that setting hides are gone before any target-changed script runs. No diff
+# table is possible (the effect is the live plate list); verification as above.
+[functions.Target__Set__493540]
+rva  = 0x93540
+sig  = "55 8B EC 83 EC 20 53 56 57 E8 ?? ?? ?? ??"
+abi  = "stdcall"
+ret  = "void"
+args = ["u32", "u32"]
+preserve = []
+
 # The per-frame camera update callback: `edx` carries the camera record. The
 # wrapper runs the displaced code first, then applies the configured offsets
 # (shoulder/height/pitch/pin), validates them with collision probes, and

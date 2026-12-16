@@ -46385,6 +46385,26 @@ pub extern "thiscall" fn c_world_scene__render_world__482d70(this: *mut u8) -> i
     (super::symbols::originals::c_world_scene__render_world__482d70())(this)
 }
 
+/// Per-frame nameplate frame update — stock first, then the target-fade override.
+///
+/// `thiscall(ecx = plate frame)` plus a stack `f32` frame time, `RET 4`, void.
+/// The stock update resets the plate's alpha whenever it differs, so the fade
+/// is applied after it every frame (see `crate::win::unitxp::nameplate`).
+pub extern "thiscall" fn nameplate__update__7cb950(frame: *mut u8, dt: f32) {
+    (super::symbols::originals::nameplate__update__7cb950())(frame, dt);
+    super::unitxp::nameplate::apply_fade(frame.addr());
+}
+
+/// Target selection — plates are culled against the new target before it lands.
+///
+/// `stdcall(guid_low, guid_high)`, `RET 8`, void. The stock entry stores the
+/// new target in the client's target globals; the pre-pass runs ahead of it so
+/// no script ever sees the plate the delay setting hides.
+pub extern "stdcall" fn target__set__493540(guid_low: u32, guid_high: u32) {
+    super::unitxp::nameplate::before_set_target((u64::from(guid_high) << 32) | u64::from(guid_low));
+    (super::symbols::originals::target__set__493540())(guid_low, guid_high);
+}
+
 /// The weather-type setter — suppressed precipitation becomes clear.
 ///
 /// `thiscall(ecx = this)` plus type, intensity and a flag, callee-cleaned.

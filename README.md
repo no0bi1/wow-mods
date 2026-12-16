@@ -284,7 +284,8 @@ and the log line names it.
 - **UnitXP_SP3 — replaced; remove it.** `wow_turbo` serves its `UnitXP(...)`
   command set natively: line of sight (`inSight`, including the camera form),
   the five `distanceBetween` meters, `behind`, the full targeting suite, the
-  nameplate filters (`modernNameplateDistance` and friends), the camera
+  nameplate filters (`modernNameplateDistance` and friends, including the
+  target-plate hide with its fade delay), the camera
   offsets and follow mode, weather suppression, FPS caps, script timers,
   notifications, screenshot re-encoding, the `scan` sweeps (`rares`,
   `enemyPlayers`), the `nameplateRange` setting and the version/probe commands. Its

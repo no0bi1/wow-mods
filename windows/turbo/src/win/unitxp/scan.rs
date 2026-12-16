@@ -104,7 +104,11 @@ fn answer(lua: &LuaState, mut hits: Vec<Hit>, with_classification: bool) -> i32 
         lua.push_number(f64::from(hit.distance));
         lua.set_table(-3);
         if with_classification {
-            let class: &[u8] = if hit.rare_elite { b"rareelite" } else { b"rare" };
+            let class: &[u8] = if hit.rare_elite {
+                b"rareelite"
+            } else {
+                b"rare"
+            };
             set_text(lua, b"classification", class);
         }
         lua.set_table(-3);

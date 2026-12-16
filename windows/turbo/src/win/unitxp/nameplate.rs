@@ -17,7 +17,7 @@
 //! No diff table is possible (the effect is which plates exist on screen);
 //! verification is the armed veto/remove counters and in-game observation.
 
-use core::sync::atomic::{AtomicBool, Ordering};
+use core::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 
 use crate::win::tally::{self, Counter};
 
@@ -47,6 +47,24 @@ const NEAR_PLAYER_DISTANCE: f32 = 8.0;
 /// otherwise — the original's exact behaviour, preserved.
 static HAS_MARKED_PLATE: AtomicBool = AtomicBool::new(false);
 
+/// The target a delayed hide is timing, zero for none.
+static DELAYED_HIDE_TARGET: AtomicU64 = AtomicU64::new(0);
+/// The engine tick at which [`DELAYED_HIDE_TARGET`] was first seen selected.
+static TARGET_SELECTED_TICK: AtomicU32 = AtomicU32::new(0);
+/// The plate being faded this frame, zero for none; cleared at every frame's cull.
+static FADING_GUID: AtomicU64 = AtomicU64::new(0);
+/// The fading plate's alpha, 0..=255.
+static FADING_ALPHA: AtomicU32 = AtomicU32::new(255);
+/// Set while the target-change pre-pass runs, before the client stores the target.
+///
+/// The filter reads [`TARGET_OVERRIDE_GUID`] instead of the `target` token then.
+static TARGET_OVERRIDE_ACTIVE: AtomicBool = AtomicBool::new(false);
+/// See [`TARGET_OVERRIDE_ACTIVE`].
+static TARGET_OVERRIDE_GUID: AtomicU64 = AtomicU64::new(0);
+
+/// The plate frame's alpha setter: vtable slot 10, `thiscall(ecx = frame)` plus the alpha.
+const SET_ALPHA_SLOT: usize = 10;
+
 /// Units evaluated in the per-frame walk (armed runs only).
 static WALKED: Counter = Counter::zero();
 /// See [`WALKED`].
@@ -64,9 +82,18 @@ struct FrameContext {
     player: Option<super::super::objmgr::UnitRef>,
 }
 
+/// The selected target's GUID, or the incoming one during the target-change pre-pass.
+fn current_target_guid() -> u64 {
+    if TARGET_OVERRIDE_ACTIVE.load(Ordering::Relaxed) {
+        TARGET_OVERRIDE_GUID.load(Ordering::Relaxed)
+    } else {
+        super::super::objmgr::guid_of_token(c"target")
+    }
+}
+
 fn frame_context() -> FrameContext {
     FrameContext {
-        target_guid: super::super::objmgr::guid_of_token(c"target"),
+        target_guid: current_target_guid(),
         player: super::super::objmgr::player(),
     }
 }
@@ -74,6 +101,17 @@ fn frame_context() -> FrameContext {
 /// The filter chain: 1 keep, 0 drop, -1 for a shape not modelled.
 fn should_have_nameplate(unit: super::super::objmgr::UnitRef, ctx: &FrameContext) -> i32 {
     let guid = unit.guid();
+    if super::settings::deprioritize_target_nameplate()
+        && ctx.target_guid > 0
+        && guid == ctx.target_guid
+    {
+        // The hide option always wins for the selected target; only a crowd
+        // fight earns it a grace period first.
+        return deprioritized_target(guid, ctx);
+    }
+    if !super::settings::deprioritize_target_nameplate() || ctx.target_guid == 0 {
+        DELAYED_HIDE_TARGET.store(0, Ordering::Relaxed);
+    }
     let prioritize_target = super::settings::prioritize_target_nameplate();
     let prioritize_marked = super::settings::prioritize_marked_nameplate();
     if (prioritize_marked || prioritize_target)
@@ -139,6 +177,104 @@ fn should_have_nameplate(unit: super::super::objmgr::UnitRef, ctx: &FrameContext
     )
 }
 
+/// Whether the player is in combat with at least two attackable units also in combat.
+///
+/// Counted over the object manager rather than the live plates, which stays
+/// stable after the target's own plate is removed.
+fn multi_enemy_combat(ctx: &FrameContext) -> bool {
+    let Some(player) = ctx.player else {
+        return false;
+    };
+    if !player.in_combat() {
+        return false;
+    }
+    let mut enemies = 0u32;
+    for unit in super::super::objmgr::objects() {
+        let object_type = unit.object_type();
+        let admitted = (object_type == super::super::objmgr::TYPE_UNIT
+            && unit.is_player_controlled() == Some(false))
+            || object_type == super::super::objmgr::TYPE_PLAYER;
+        if admitted && player.can_attack(unit) && unit.is_dead() == Some(false) && unit.in_combat()
+        {
+            enemies += 1;
+            if enemies > 1 {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+/// The filter's answer for the selected target while the hide option is on.
+///
+/// The timer starts when the target changes, in or out of combat, so a later
+/// combat or enemy-count flicker cannot restart it and bring an already-hidden
+/// plate back. Inside a crowd fight the plate stays until the delay expires,
+/// fading linearly from full alpha to none; outside one it hides at once.
+fn deprioritized_target(guid: u64, ctx: &FrameContext) -> i32 {
+    let now = super::super::objmgr::game_tick_ms();
+    if DELAYED_HIDE_TARGET.load(Ordering::Relaxed) != guid {
+        DELAYED_HIDE_TARGET.store(guid, Ordering::Relaxed);
+        TARGET_SELECTED_TICK.store(now, Ordering::Relaxed);
+    }
+    if multi_enemy_combat(ctx) {
+        let delay = super::settings::deprioritize_delay_ms();
+        let elapsed = now.wrapping_sub(TARGET_SELECTED_TICK.load(Ordering::Relaxed));
+        if elapsed >= delay {
+            FADING_GUID.store(0, Ordering::Relaxed);
+            return 0;
+        }
+        let fade = (1.0 - elapsed as f32 / delay as f32).clamp(0.0, 1.0);
+        FADING_GUID.store(guid, Ordering::Relaxed);
+        FADING_ALPHA.store((fade * 255.0) as u32, Ordering::Relaxed);
+        return 1;
+    }
+    FADING_GUID.store(0, Ordering::Relaxed);
+    0
+}
+
+/// Override the fading plate's alpha after the client's own frame update.
+///
+/// The client resets a plate's alpha whenever it differs from its own, so the
+/// override has to follow the stock update every frame.
+pub fn apply_fade(frame: usize) {
+    let fading = FADING_GUID.load(Ordering::Relaxed);
+    let alpha = FADING_ALPHA.load(Ordering::Relaxed);
+    if fading == 0 || alpha >= 255 || frame == 0 || frame & 1 != 0 {
+        return;
+    }
+    // SAFETY: `frame` is the live plate frame the client is updating; `+0x4e8`
+    // is its unit GUID (unaligned by contract).
+    let guid = unsafe { ((frame + 0x4e8) as *const u64).read_unaligned() };
+    if guid != fading {
+        return;
+    }
+    // SAFETY: `frame` is live and its first word is the vtable pointer.
+    let vtable = unsafe { *(frame as *const usize) };
+    // SAFETY: slot `SET_ALPHA_SLOT` of the plate frame vtable holds the alpha setter.
+    let setter = unsafe { *((vtable + SET_ALPHA_SLOT * 4) as *const usize) };
+    // SAFETY: the slot holds `thiscall(ecx = frame)` plus the alpha on the
+    // stack, `RET 4`, void.
+    let set_alpha: extern "thiscall" fn(usize, u32) = unsafe { core::mem::transmute(setter) };
+    set_alpha(frame, alpha);
+}
+
+/// Cull plates against the incoming target, ahead of the client storing it.
+///
+/// Only runs while the hide option is on: it is the one setting whose answer
+/// depends on which unit is selected.
+pub fn before_set_target(guid: u64) {
+    if !super::settings::modern_nameplate_distance()
+        || !super::settings::deprioritize_target_nameplate()
+    {
+        return;
+    }
+    TARGET_OVERRIDE_GUID.store(guid, Ordering::Relaxed);
+    TARGET_OVERRIDE_ACTIVE.store(true, Ordering::Relaxed);
+    cull_pass();
+    TARGET_OVERRIDE_ACTIVE.store(false, Ordering::Relaxed);
+}
+
 /// One pass over the live plate list looking for any raid-marked unit.
 fn refresh_mark_status() {
     HAS_MARKED_PLATE.store(false, Ordering::Relaxed);
@@ -160,7 +296,16 @@ fn refresh_mark_status() {
 }
 
 /// The per-frame cull, run by the render wrapper before the frame draws.
+///
+/// The fade is cleared first; the walk sets it again while the delayed target
+/// plate is still fading.
 pub fn cull_before_render() {
+    FADING_GUID.store(0, Ordering::Relaxed);
+    cull_pass();
+}
+
+/// One walk of the live plate list, dropping plates the filters reject.
+fn cull_pass() {
     if !super::settings::modern_nameplate_distance() {
         return;
     }
