@@ -13,9 +13,13 @@
 
 use core::cmp::Ordering;
 
-use crate::math::reach::Meter;
-use crate::win::lua::LuaState;
-use crate::win::objmgr::{self, UnitRef};
+use crate::{
+    math::reach::Meter,
+    win::{
+        lua::LuaState,
+        objmgr::{self, UnitRef},
+    },
+};
 
 /// Objects visited per sweep before the walk gives up.
 const WALK_CAP: usize = 10_000;

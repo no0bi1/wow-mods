@@ -1,0 +1,49 @@
+name: check
+
+# The part of `make check` a hosted runner can run: formatting and the
+# conventions audit. Neither compiles anything, so neither needs the
+# cross-compile toolchain. The rest of the gate (clippy over every target and
+# `cfg`, the doc build, the lint counts, the tests) needs the Wine-on-macOS
+# toolchain the Makefile points at (`xwin`, `lld-link`, Rosetta for the host
+# tests), so it stays a local `make check` before each commit. A green run here
+# does not replace that.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  format-and-audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # rustfmt.toml uses nightly-only options, so formatting needs nightly.
+      - name: Install nightly rustfmt
+        run: rustup toolchain install nightly --profile minimal --component rustfmt
+
+      - name: Check formatting (windows workspace)
+        run: cd windows && cargo +nightly fmt --check
+
+      - name: Check formatting (unix workspace)
+        run: cd unix && cargo +nightly fmt --check
+
+      # rustfmt reports an unrecognised config key as a warning and still exits
+      # 0, so a renamed or stabilised option would quietly stop being applied.
+      - name: Fail on unknown rustfmt options
+        run: |
+          if cd windows && cargo +nightly fmt --check 2>&1 | grep 'Unknown configuration option'; then
+            echo "rustfmt.toml has an option this toolchain does not know" >&2
+            exit 1
+          fi
+
+      - name: Conventions audit
+        run: ./scripts/audit.sh
