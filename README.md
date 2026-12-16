@@ -299,8 +299,9 @@ and the log line names it.
   `d3dx9` objects that Wine substitutes per machine; here each line is
   rasterized once from a font file into a managed-pool texture, so a device
   reset costs nothing and the face is whatever the addon's font box names,
-  from the client's own `Fonts/` directory or the system's (stock `FRIZQT__`
-  by default, and those edit boxes only apply on Enter). What is deliberately
+  from the client's own `Fonts/` directory, its game archives (so the stock
+  faces need no download) or the system's (stock `FRIZQT__` by default, and
+  those edit boxes only apply on Enter). What is deliberately
   dropped: the remote Lua debugger, the TCP tweaks and the math detours, the
   math because `wow_turbo` already owns those functions natively.
   `UnitXP("version", "additionalInformation")` names

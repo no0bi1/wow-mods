@@ -328,23 +328,43 @@ fn load_system_face(stem: &str) -> Option<&'static crate::typeset::Face> {
 /// The face registry, or the reason the overlay is disabled.
 ///
 /// Loaded once on first use; the faces are leaked because lines reference
-/// them for the process lifetime. A missing or fontless directory disables
-/// the overlay with a reason the debug query serves, exactly the failure
-/// ladder scripts already handle.
+/// them for the process lifetime. Loose files in the client's `Fonts/`
+/// directory load first, then any stock face still missing is read out of the
+/// client's own archives, so a plain install needs no font download. No face
+/// from either place disables the overlay with a reason the debug query
+/// serves, exactly the failure ladder scripts already handle.
 static FACES: LazyLock<Result<Faces, String>> = LazyLock::new(load_faces);
+
+/// Read each stock face not already loaded out of the client's game archives.
+fn add_archive_faces(faces: &mut Vec<(String, &'static crate::typeset::Face)>) {
+    for stem in FACE_ORDER {
+        if faces.iter().any(|(name, _)| name == stem) {
+            continue;
+        }
+        let Ok(path) = std::ffi::CString::new(format!("Fonts\\{stem}.TTF")) else {
+            continue;
+        };
+        let Some(bytes) = super::archive::read(&path) else {
+            continue;
+        };
+        if let Some(face) = crate::typeset::Face::from_bytes(bytes) {
+            faces.push((String::from(stem), &*Box::leak(Box::new(face))));
+        } else {
+            crate::defer_log!(target: crate::win::LOG_TARGET, log::Level::Warn,
+                "worldtext: archive face {stem} did not parse as a font"
+            );
+        }
+    }
+}
 
 /// See [`FACES`].
 fn load_faces() -> Result<Faces, String> {
-    let exe = std::env::current_exe()
-        .map_err(|_| String::from("the client executable path could not be resolved"))?;
-    let dir = exe
-        .parent()
-        .ok_or_else(|| String::from("the client executable has no parent directory"))?
-        .join("Fonts");
-    let entries = std::fs::read_dir(&dir)
-        .map_err(|_| String::from("the client Fonts directory could not be opened"))?;
     let mut faces = Vec::new();
-    for entry in entries.flatten() {
+    let loose = std::env::current_exe()
+        .ok()
+        .and_then(|exe| exe.parent().map(|dir| dir.join("Fonts")))
+        .and_then(|dir| std::fs::read_dir(dir).ok());
+    for entry in loose.into_iter().flatten().flatten() {
         let path = entry.path();
         if !path
             .extension()
@@ -367,9 +387,10 @@ fn load_faces() -> Result<Faces, String> {
             );
         }
     }
+    add_archive_faces(&mut faces);
     if faces.is_empty() {
         return Err(String::from(
-            "no usable font was found in the client Fonts directory",
+            "no usable font was found in the client Fonts directory or game archives",
         ));
     }
     let registry = Faces {

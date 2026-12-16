@@ -20,6 +20,7 @@
 //! exits in a couple of compares. No differential table is possible on a live
 //! Lua stack; verification is the armed counters plus in-game observation.
 
+mod archive;
 pub mod camera;
 mod camera_projection;
 mod distance;
