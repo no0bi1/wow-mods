@@ -289,7 +289,8 @@ and the log line names it.
   offsets and follow mode, weather suppression, FPS caps, script timers,
   notifications, screenshot re-encoding, the `scan` sweeps (`rares`,
   `enemyPlayers`), the `nameplateRange` setting and the version/probe commands. Its
-  companion addon (`UnitXP_SP3_Addon`) keeps working unmodified, panel and
+  companion addon (`UnitXP_SP3_Addon`, bundled under `addon/` with its font
+  default changed to the file name `FRIZQT__`) works with it, panel and
   keybindings included. Line-of-sight answers come from a position-aware
   cache that traces the world several times less often than the original,
   which was a measurable slice of frame time in crowded scenes. The floating
@@ -416,6 +417,7 @@ WoWTranslate is Wine-on-macOS only while `wow_turbo` runs anywhere.
 | `wow_turbo.dll` | wow_turbo | the reimplementation host; fully self-contained |
 | `wow_translate.dll` | WoWTranslate | the `UnitXP` hook and translation client |
 | `addon/WoWTranslate/` | WoWTranslate | the Lua addon UI |
+| `addon/UnitXP_SP3_Addon/` | wow_turbo | the settings panel and keybindings for the `UnitXP(...)` commands |
 | `wow_mods.dll` + `wow_mods.so` | WoWTranslate | the PE↔unix bridge; auto-loaded as an import of `wow_translate.dll`, needed by nothing else |
 | `version.dll` | its own archive | optional standalone injector: loads every mod listed in a `dlls.txt` next to `WoW.exe`, for setups without another mod loader; only works on clients that load a `version.dll` (3.3.5a yes, vanilla 1.12 no) |
 
@@ -430,7 +432,7 @@ Requires the Wine-on-macOS cross toolchain (`WINE_SDK`, `xwin`/`lld-link`,
 ```
 windows/     PE cross-compile workspace (i686): turbo, translate, bridge, version, hook
 unix/        x86_64 Mach-O workspace: bridge (wow_mods.so), translate-sys (swiftc), shared
-addon/       the WoWTranslate Lua addon
+addon/       the WoWTranslate and UnitXP_SP3_Addon Lua addons
 ```
 
 `make` builds, `make bundle` stages the four release archives plus their debug
