@@ -27,6 +27,14 @@ const NAMEPLATE_LIST: usize = crate::win::EXPECTED_IMAGE_BASE + 0x0084_d92c;
 /// Remove a unit's nameplate — `thiscall(ecx = unit)`.
 const REMOVE_NAMEPLATE_VA: usize = crate::win::EXPECTED_IMAGE_BASE + 0x0020_8a10;
 
+/// The client's squared native nameplate distance, an `f32` global.
+const RANGE_SQUARED: usize = crate::win::EXPECTED_IMAGE_BASE + 0x0084_d988;
+
+/// Bounds of the settable native nameplate range, in yards.
+const RANGE_MIN: f64 = 1.0;
+/// See [`RANGE_MIN`].
+const RANGE_MAX: f64 = 41.0;
+
 /// Plates are kept through walls inside this camera distance.
 const SEE_THROUGH_WALL_DISTANCE: f32 = 10.0;
 
@@ -228,4 +236,24 @@ pub fn emit_cumulative() {
             REMOVED.get(),
         );
     }
+}
+
+/// The client's native nameplate range in yards.
+pub fn range() -> f64 {
+    // SAFETY: `RANGE_SQUARED` is a fixed host global at the verified image base.
+    let squared = unsafe { core::ptr::read_volatile(RANGE_SQUARED as *const f32) };
+    f64::from(squared).sqrt()
+}
+
+/// Set the client's native nameplate range, clamped to 1..41 yards.
+///
+/// The global holds the range squared. A non-finite request leaves it alone.
+pub fn set_range(yards: f64) {
+    if !yards.is_finite() {
+        return;
+    }
+    let yards = yards.clamp(RANGE_MIN, RANGE_MAX);
+    let squared = (yards * yards) as f32;
+    // SAFETY: `RANGE_SQUARED` is a fixed host global at the verified image base.
+    unsafe { core::ptr::write_volatile(RANGE_SQUARED as *mut f32, squared) };
 }

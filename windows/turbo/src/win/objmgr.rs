@@ -111,6 +111,11 @@ pub const CREATURE_TYPE_CRITTER: i32 = 8;
 /// Classification code for world bosses (descriptor block at `+0xb30`).
 pub const CLASSIFICATION_WORLD_BOSS: i32 = 3;
 
+/// Classification codes for rare and rare-elite creatures (descriptor block at `+0xb30`).
+pub const CLASSIFICATION_RARE_ELITE: i32 = 2;
+/// See [`CLASSIFICATION_RARE_ELITE`].
+pub const CLASSIFICATION_RARE: i32 = 4;
+
 /// Movement flags meaning the unit is translating, turning, or airborne.
 ///
 /// Forward/backward/strafe, pitch, jumping, falling far, spline elevation,

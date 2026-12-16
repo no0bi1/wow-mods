@@ -27,6 +27,7 @@ pub mod fpscap;
 mod insight;
 pub mod nameplate;
 mod notify;
+mod scan;
 pub mod screenshot;
 pub mod settings;
 mod targeting;
@@ -105,6 +106,14 @@ fn dispatch(lua: &super::lua::LuaState) -> Option<i32> {
             Some(1)
         }
         b"target" => Some(target_command(lua)),
+        b"scan" => Some(scan_command(lua)),
+        b"nameplateRange" => {
+            if let Some(yards) = lua.number_arg(2) {
+                nameplate::set_range(yards);
+            }
+            lua.push_number(nameplate::range());
+            Some(1)
+        }
         b"modernNameplateDistance" => Some(toggle(
             lua,
             settings::modern_nameplate_distance,
@@ -314,6 +323,18 @@ fn target_command(lua: &super::lua::LuaState) -> i32 {
     };
     lua.push_boolean(found);
     1
+}
+
+/// The `scan` subcommands: a table of hits per sweep, `nil` for anything else.
+fn scan_command(lua: &super::lua::LuaState) -> i32 {
+    match lua.str_arg(2) {
+        Some(b"rares") => scan::rares(lua),
+        Some(b"enemyPlayers") => scan::enemy_players(lua),
+        _ => {
+            lua.push_nil();
+            1
+        }
+    }
 }
 
 /// The `weatherAlwaysClear` subcommands; a query answers three booleans.

@@ -25,6 +25,11 @@ const LUA_PUSHLSTRING_VA: usize = crate::win::EXPECTED_IMAGE_BASE + 0x002f_3840;
 /// `lua_pushboolean` — `fastcall(ecx = L, edx = b)`, normalizes `b` to 0/1.
 const LUA_PUSHBOOLEAN_VA: usize = crate::win::EXPECTED_IMAGE_BASE + 0x002f_39f0;
 
+/// `lua_newtable` — `fastcall(ecx = L)`, pushes a fresh empty table.
+const LUA_NEWTABLE_VA: usize = crate::win::EXPECTED_IMAGE_BASE + 0x002f_3c90;
+/// `lua_settable` — `fastcall(ecx = L, edx = index)`, pops the key and value off the top.
+const LUA_SETTABLE_VA: usize = crate::win::EXPECTED_IMAGE_BASE + 0x002f_3e20;
+
 /// Slot tag for a string.
 const TAG_STRING: i32 = 4;
 
@@ -194,5 +199,26 @@ impl LuaState {
     /// Push a string slice.
     pub fn push_str(&self, s: &str) {
         self.push_bytes(s.as_bytes());
+    }
+
+    /// Push a new empty table.
+    pub fn new_table(&self) {
+        // SAFETY: a fixed `.text` entry in the live host image; the
+        // transmuted signature matches the declared prototype
+        // (`__fastcall(ecx = L)`, no return).
+        let push: extern "fastcall" fn(i32) = unsafe { core::mem::transmute(LUA_NEWTABLE_VA) };
+        push(self.0);
+    }
+
+    /// Set `table[key] = value` from the two slots on top of the stack, popping both.
+    ///
+    /// `index` addresses the table as the host counts it before the pop, so
+    /// `-3` when the key and value sit directly above it.
+    pub fn set_table(&self, index: i32) {
+        // SAFETY: a fixed `.text` entry in the live host image; the
+        // transmuted signature matches the declared prototype
+        // (`__fastcall(ecx = L, edx = index)`, no return).
+        let set: extern "fastcall" fn(i32, i32) = unsafe { core::mem::transmute(LUA_SETTABLE_VA) };
+        set(self.0, index);
     }
 }
