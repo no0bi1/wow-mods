@@ -50,7 +50,6 @@ mod stocktext;
 mod symbols;
 mod tally;
 mod transmog;
-mod unitxp;
 
 use core::{
     ffi::c_void,
@@ -331,10 +330,6 @@ fn attach_process(instance: *mut c_void) {
     // periodic prologue check is what notices; the policy for what to do about
     // it belongs to the entry, so register it now that the hook exists.
     getname::arm_reclaim(image_base);
-    // The shared `UnitXP` entry is chained by other mods as a matter of course;
-    // a later same-entry detour still reaches this dispatcher through its own
-    // trampoline, so the policy is to leave it in place, never re-assert.
-    unitxp::arm_chain_policy(image_base);
     // The scene-end entry is wrapped by other mods too, and a wrapper that
     // always delegates stacks on whatever is underneath — so a later detour
     // there gets the same never-reassert policy as the shared script entry.

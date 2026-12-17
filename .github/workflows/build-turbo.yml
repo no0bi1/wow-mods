@@ -1,0 +1,63 @@
+name: build-turbo
+
+# Builds the AVX2 (haswell) wow_turbo.dll for native x86 hardware: the i686 DLL
+# the 32-bit client loads, with the ISA baseline of `windows/.cargo/avx.toml`.
+# The workspace's cargo config pins the macOS cross layout (xwin under
+# /opt/xwin, llvm-lib under /opt/homebrew), so the runner is made to look like
+# it instead of the config being edited.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["windows/**", "unix/shared/**", ".github/workflows/build-turbo.yml"]
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    env:
+      LLVM: /usr/lib/llvm-19/bin
+      CC_i686_pc_windows_msvc: clang
+      CXX_i686_pc_windows_msvc: clang++
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install LLVM 19
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang-19 lld-19 llvm-19
+          echo "$LLVM" >> "$GITHUB_PATH"
+          # config.toml names llvm-lib by its Homebrew path.
+          sudo mkdir -p /opt/homebrew/opt/llvm
+          sudo ln -sfn /usr/lib/llvm-19/bin /opt/homebrew/opt/llvm/bin
+
+      - name: Install Rust
+        run: |
+          rustup toolchain install stable --profile minimal --target i686-pc-windows-msvc
+          rustup default stable
+
+      - name: Install the x86 Windows SDK and CRT
+        run: |
+          cargo install xwin --locked
+          sudo mkdir -p /opt/xwin
+          sudo chown "$USER" /opt/xwin
+          xwin --accept-license --arch x86 splat --output /opt/xwin
+          test -f /opt/xwin/crt/include/vcruntime.h
+          test -f /opt/xwin/sdk/lib/um/x86/kernel32.lib
+          test -f /opt/xwin/sdk/lib/ucrt/x86/ucrt.lib
+          test -f /opt/xwin/crt/lib/x86/libcmt.lib
+
+      - name: Build wow_turbo.dll
+        working-directory: windows
+        run: |
+          cargo build -p wow-turbo-dll --profile production \
+            --target i686-pc-windows-msvc \
+            --target-dir target/avx --config .cargo/avx.toml
+          file target/avx/i686-pc-windows-msvc/production/wow_turbo.dll
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wow_turbo-avx-x86
+          path: |
+            windows/target/avx/i686-pc-windows-msvc/production/wow_turbo.dll
+            windows/target/avx/i686-pc-windows-msvc/production/wow_turbo.pdb
+          if-no-files-found: error

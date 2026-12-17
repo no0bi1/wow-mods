@@ -27,7 +27,7 @@ thread_local! {
     static ENTERED: Cell<bool> = const { Cell::new(false) };
 }
 
-/// Inspect the release entry before the shared overlay hook can chain over a foreign detour.
+/// Inspect the release entry before the shared release hook can chain over a foreign detour.
 pub fn prepare() {
     // SAFETY: startup has already checked the client image base; this is its release entry.
     let verified = unsafe {

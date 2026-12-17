@@ -281,29 +281,13 @@ and the log line names it.
   adds other Lua and gameplay changes; only the conservative Lua required-literal
   prefilter is enabled here. Its allocator and additional gameplay changes remain
   outside this project's adoption scope.
-- **UnitXP_SP3 — replaced; remove it.** `wow_turbo` serves its `UnitXP(...)`
-  command set natively: line of sight (`inSight`, including the camera form),
-  the five `distanceBetween` meters, `behind`, the full targeting suite, the
-  nameplate filters (`modernNameplateDistance` and friends), the camera
-  offsets and follow mode, weather suppression, FPS caps, script timers,
-  notifications, screenshot re-encoding and the version/probe commands. Its
-  companion addon (`UnitXP_SP3_Addon`) keeps working unmodified, panel and
-  keybindings included. Line-of-sight answers come from a position-aware
-  cache that traces the world several times less often than the original,
-  which was a measurable slice of frame time in crowded scenes. The floating
-  combat text overlay is served too: `combatTextSP3 enable` draws the floating
-  numbers, the crit carousel and script-added lines. Its renderer is not a
-  port of the original's, which rasterizes through GDI system fonts and
-  `d3dx9` objects that Wine substitutes per machine; here each line is
-  rasterized once from a font file into a managed-pool texture, so a device
-  reset costs nothing and the face is whatever the addon's font box names,
-  from the client's own `Fonts/` directory or the system's (stock `FRIZQT__`
-  by default, and those edit boxes only apply on Enter). What is deliberately
-  dropped: the remote Lua debugger, the TCP tweaks and the math detours, the
-  math because `wow_turbo` already owns those functions natively.
-  `UnitXP("version", "additionalInformation")` names
-  `wow_turbo`, not the original, so a script probing for the exact original
-  can tell them apart.
+- **UnitXP_SP3 — compatible, and not replaced.** `wow_turbo` serves none of
+  its command set, and hooks none of the functions it hooks outside the shared
+  `UnitXP` script entry, which only WoWTranslate chains. Load UnitXP_SP3
+  alongside it, with the math detours (matrix and vector arithmetic, plane,
+  box and line-triangle tests) removed from the SP3 build: `wow_turbo` owns
+  those functions, and two DLLs detouring one prologue stack their detours
+  for no gain.
 - **transmogfix — replaced; remove it.** Its two jobs are covered. Equipment
   appearance changes arrive from the server as a blank-then-restore pair on
   the same field, and applying each one eagerly rebuilds a model that never

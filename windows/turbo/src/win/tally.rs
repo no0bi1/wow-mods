@@ -119,7 +119,6 @@ pub fn emit_cumulative() {
     super::inflate_perf::emit_cumulative();
     super::script_method::emit_cumulative();
     super::seam_probe::emit_cumulative();
-    super::unitxp::emit_cumulative();
     super::transmog::emit_cumulative();
     #[cfg(not(wow_turbo_diff))]
     super::filecache::emit_cumulative();
