@@ -8,7 +8,7 @@ name: build-turbo
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, "claude/**"]
     paths: ["windows/**", "unix/shared/**", ".github/workflows/build-turbo.yml"]
 
 jobs:
